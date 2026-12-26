@@ -934,7 +934,11 @@
       // This lightweight checker does not resolve ordered context overrides.
       return ctx.length === 1 && !Array.isArray(ctx[0]) && supportedSchemaContext(ctx[0]);
     }
+    // Extra term mappings (including null) can change the meaning of
+    // names and types. This local checker cannot expand those mappings.
     return !!ctx && typeof ctx === "object" &&
+      Object.keys(ctx).length === 1 &&
+      Object.prototype.hasOwnProperty.call(ctx, "@vocab") &&
       typeof ctx["@vocab"] === "string" &&
       /^https?:\/\/schema\.org\/?$/.test(ctx["@vocab"]);
   }
@@ -1035,7 +1039,7 @@
       items.push({ sev: "pass", label: "Recognized schema.org context" });
     } else {
       items.push({ sev: "fail", label: "Recognized schema.org context",
-        detail: ctx ? "This local checker does not recognize this context. It does not resolve remote or mixed contexts." : "No recognized schema.org context found.",
+        detail: ctx ? "This local checker does not recognize this context. It does not resolve remote, mixed, or term-remapping contexts." : "No recognized schema.org context found.",
         fix: "For a simple schema.org document, use the exact context URL https://schema.org. Complex contexts may need a full JSON-LD validator." });
     }
 
@@ -1103,7 +1107,8 @@
     var sharedContext = (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed["@context"] : null;
     var nodes;
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && Array.isArray(parsed["@graph"])) {
-      nodes = parsed["@type"] ? [parsed].concat(parsed["@graph"]) : parsed["@graph"];
+      // An explicitly supplied type must be checked, even when empty or invalid.
+      nodes = Object.prototype.hasOwnProperty.call(parsed, "@type") ? [parsed].concat(parsed["@graph"]) : parsed["@graph"];
     } else if (Array.isArray(parsed)) {
       nodes = parsed;
     } else {

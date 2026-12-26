@@ -34,3 +34,26 @@ test('explicit null context does not inherit a graph context; invalid type canno
   await check(page,JSON.stringify({...person,"@type":type}));await expect(page.locator('#outBody .tag.bad')).toHaveCount(1);
  }
 });
+
+test('only a sole supported vocab mapping is recognized; remaps cannot look green',async({page})=>{
+ const vocab={'@vocab':'https://schema.org/'};
+ for(const ctx of [vocab,[vocab]]){
+  await check(page,JSON.stringify({...person,'@context':ctx}));await expect(page.locator('#outBody .tag.bad')).toHaveCount(0);await expect(page.locator('#outBody .tag.warn')).toHaveCount(0);
+ }
+ for(const ctx of [{...vocab,Person:'https://other.invalid/Unknown'},{...vocab,name:null},[{...vocab,Person:'https://other.invalid/Unknown'}],{...vocab,'@base':'https://other.invalid/'},{...vocab,'@language':'en'}]){
+  await check(page,JSON.stringify({...person,'@context':ctx}));await expect(page.locator('#outBody .tag.bad')).not.toHaveCount(0);await expect(page.locator('#outBody')).toContainText('term-remapping contexts');
+ }
+});
+const graphChild={'@type':'Person',name:'Synthetic Rowan'};
+const personGraph={'@context':'https://schema.org','@graph':[graphChild]};
+test('graph container without a type inherits context; valid typed container is checked',async({page})=>{
+ await check(page,JSON.stringify(personGraph));await expect(page.locator('#outBody .tag.bad')).toHaveCount(0);
+ await check(page,JSON.stringify({...personGraph,'@type':'Person',name:'Synthetic parent'}));await expect(page.locator('#outBody .tag.bad')).toHaveCount(0);
+});
+for (const [label,types] of [['empty or null',['',null]],['false or zero',[false,0]],['invalid array or object',[[],{},['Person',' ']]]]) {
+ test('explicit graph container type is evaluated: '+label,async({page})=>{
+  for(const type of types)for(const children of [[graphChild],[]]){
+   await check(page,JSON.stringify({...personGraph,'@type':type,'@graph':children}));await expect(page.locator('#outBody .tag.bad')).not.toHaveCount(0);await expect(page.locator('#outBody')).toContainText('Expected a nonempty type name');
+  }
+ });
+}
